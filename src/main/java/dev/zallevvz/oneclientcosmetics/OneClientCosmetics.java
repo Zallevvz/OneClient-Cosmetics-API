@@ -11,7 +11,7 @@ public final class OneClientCosmetics implements ModInitializer {
 
     @Override
     public void onInitialize() {
-        LOGGER.info("OneClient Cosmetics API {} is loading.", "0.2.0");
+        LOGGER.info("OneClient Cosmetics API is loading.");
 
         switch (CosmeticsApi.getAvailability()) {
             case AVAILABLE -> LOGGER.info("A cosmetics provider is available.");
