@@ -1,48 +1,78 @@
 # OneClient Cosmetics API
 
-A Fabric-side integration project for Minecraft **26.2**.
+A client-side Fabric integration layer for Minecraft **26.2**. The goal is to provide a clean boundary between Minecraft rendering code and an officially supported cosmetics source.
 
-## Current status
+> **Current status: foundation / no OneClient bridge yet.** This project does not unlock paid cosmetics, forge ownership, or bypass OneClient/PolyPlus checks.
 
-This repository is the initial, buildable project scaffold. It does **not** unlock paid OneClient cosmetics, forge ownership, or bypass OneClient/PolyPlus checks.
+## What exists
 
-The OneClient source currently shows wardrobe operations implemented inside its Rust application and authenticated through its internal PolyPlus client. I have not found a documented, supported public Java/Fabric API contract for third-party mods. A Fabric mod cannot safely assume it can call those internal Rust functions directly.
+- Fabric client mod entrypoint.
+- A small public API for cosmetic metadata and equipped-cosmetic snapshots.
+- Provider discovery through Java ServiceLoader.
+- Defensive validation of cosmetic IDs, names, HTTPS asset URLs, and player snapshots.
+- Graceful fallback when no provider is installed or a provider fails.
+- GitHub Actions build and unit tests.
 
-The integration will therefore be implemented against a documented/approved bridge if OneClient provides one. Until then, this project keeps the boundary explicit and does not extract, log, or persist launcher access tokens.
+## What does not exist yet
+
+- No working OneClient connection or official bridge.
+- No cosmetic renderer or downloaded asset cache.
+- No account login, token handling, or ownership emulation.
+- No guarantee that OneClient exposes a third-party mod API.
+
+The OneClient wardrobe implementation currently lives inside its Rust application and uses internal PolyPlus services. Internal launcher implementation details are not a supported Java/Fabric API. We will only add a OneClient adapter after its maintainers confirm a supported integration contract.
 
 ## Requirements
 
-- Minecraft 26.2
-- Fabric Loader 0.19.3+
-- Fabric API 0.161.2+26.2
-- Java 25
-- Gradle 9.5.1+
-- Fabric Loom 1.17+
+| Component | Version |
+|---|---:|
+| Minecraft | 26.2 |
+| Java | 25 |
+| Fabric Loader | 0.19.3+ |
+| Fabric API | 0.161.2+26.2 |
+| Fabric Loom | 1.20 |
+| Gradle | 9.9 |
 
 ## Build
 
-If Gradle 9.5.1 is installed:
+The GitHub Actions workflow builds the project and runs unit tests on every push to main, pull request, or manual workflow dispatch.
 
-```bash
-gradle build
-```
+For a local build, install Java 25 and Gradle 9.9, then run:
 
-The mod JAR will be in `build/libs/`.
+    gradle clean build
 
-## Project layout
+The JAR is created in build/libs/. The sources JAR is also generated.
 
-- `src/main/java/dev/zallevvz/oneclientcosmetics/OneClientCosmetics.java` — Fabric entrypoint.
-- `src/main/java/dev/zallevvz/oneclientcosmetics/api/` — neutral cosmetic data/provider contracts.
-- `docs/INTEGRATION.md` — integration boundary and next steps.
+## Project structure
 
-## Planned milestones
+- OneClientCosmetics.java — Fabric entrypoint.
+- api/CosmeticsApi.java — safe facade for querying the active provider.
+- api/CosmeticsProvider.java — provider contract.
+- api/CosmeticDescriptor.java — validated cosmetic metadata.
+- docs/INTEGRATION.md — integration design and security boundary.
+- src/test/ — API unit tests.
 
-1. Confirm a supported OneClient bridge/API and its redistribution/use terms.
-2. Implement a bridge adapter without exposing account tokens to mods or logs.
-3. Render cosmetics only from server-authorized equipped-cosmetic data.
-4. Add graceful fallback when OneClient or the bridge is unavailable.
-5. Add integration tests and a release workflow.
+## Provider integration
 
-## Important
+A provider is discovered using Java ServiceLoader. An implementation must be packaged with a service declaration at:
 
-Cosmetic ownership and equip permissions must remain authoritative on the OneClient service. This project will not fake ownership, reproduce private API calls to evade access controls, or make paid cosmetics appear as owned.
+    META-INF/services/dev.zallevvz.oneclientcosmetics.api.CosmeticsProvider
+
+The file contains the fully qualified provider implementation class name. A provider must return only server-authorized equipped cosmetics for the requested Minecraft UUID. It must not treat client-supplied ownership claims as authorization.
+
+## Roadmap
+
+1. Confirm a supported OneClient bridge and its terms with the maintainers.
+2. Implement a read-only adapter that never exposes launcher credentials to mods.
+3. Add cosmetic asset loading with strict URL validation, size limits, caching, and timeouts.
+4. Add rendering hooks only after the data contract and asset formats are confirmed.
+5. Add integration tests against a documented bridge and publish versioned releases.
+
+## Security
+
+- Never log, store, or commit launcher access tokens.
+- Never accept client-side claims as proof of ownership.
+- Never load cosmetic assets from arbitrary HTTP or local file URLs.
+- Keep OneClient cosmetics distinct from cosmetics belonging to any independent community service.
+
+See SECURITY.md for reporting guidance.
