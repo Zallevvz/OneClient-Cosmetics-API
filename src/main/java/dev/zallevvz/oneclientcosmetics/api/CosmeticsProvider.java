@@ -1,15 +1,18 @@
 package dev.zallevvz.oneclientcosmetics.api;
 
+import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 /**
- * Adapter contract for a future supported OneClient bridge.
+ * Adapter contract for a supported cosmetics bridge.
  *
- * Implementations must return only cosmetics the upstream service has
- * authorized for the requested player. Implementations must never accept
- * client-supplied claims of ownership as proof.
+ * <p>Implementations must return only cosmetics authorized by the upstream
+ * service for the requested player. Client-supplied ownership claims are
+ * never proof of ownership.</p>
  */
 public interface CosmeticsProvider {
     Availability availability();
@@ -24,9 +27,20 @@ public interface CosmeticsProvider {
         SERVICE_UNAVAILABLE
     }
 
+    /**
+     * Immutable snapshot of cosmetics currently equipped by one player.
+     */
     record EquippedCosmetics(UUID playerId, List<CosmeticDescriptor> cosmetics) {
         public EquippedCosmetics {
-            cosmetics = List.copyOf(cosmetics);
+            Objects.requireNonNull(playerId, "playerId");
+            cosmetics = List.copyOf(Objects.requireNonNull(cosmetics, "cosmetics"));
+
+            Set<String> ids = new HashSet<>();
+            for (CosmeticDescriptor cosmetic : cosmetics) {
+                if (!ids.add(cosmetic.id())) {
+                    throw new IllegalArgumentException("Duplicate cosmetic id: " + cosmetic.id());
+                }
+            }
         }
     }
 }
