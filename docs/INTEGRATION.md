@@ -1,24 +1,51 @@
-# Integration notes
+# Integration architecture
 
-## What the OneClient source currently tells us
+## Current upstream boundary
 
-The OneClient repository contains wardrobe logic in its Rust application. The wardrobe query layer calls the internal PolyPlus API client to fetch player cosmetics and outfit data. The launcher also passes a PolyPlus launch token and profile identifier into the launched game process.
+The OneClient wardrobe implementation is part of its Rust application and uses internal PolyPlus services. The launcher also has internal launch-time authentication plumbing. These are implementation details, not a public third-party Java/Fabric contract.
 
-Those implementation details are not, by themselves, a public third-party mod API contract. In particular, the launch token is a credential and must not be copied into config files, crash reports, debug output, or this repository.
+A Minecraft mod must not scrape private launcher state, copy bearer credentials, reverse engineer authorization checks to evade them, or present a cosmetic as owned without upstream authorization.
 
 ## Required upstream contract
 
-Before implementing a real adapter, confirm all of the following with the OneClient maintainers:
+Before implementing a OneClient provider, obtain maintainer confirmation for:
 
-- Is there an officially supported IPC, local socket, plugin API, or documented HTTP endpoint for mods?
-- Which fields may third-party mods read?
-- How is the Minecraft player UUID bound to the authenticated OneClient account?
-- What is the intended authorization model for equipped cosmetics?
-- Are asset URLs public, signed, or short-lived?
-- What are the compatibility and redistribution terms?
+- An officially supported IPC, local socket, plugin API, or documented HTTP endpoint.
+- Which cosmetic fields third-party clients may read.
+- How the authenticated Minecraft UUID is bound to the OneClient account.
+- How equipped-cosmetic authorization is represented and verified.
+- Whether asset URLs are public, signed, or short-lived.
+- Rate limits, compatibility guarantees, and redistribution terms.
 
-## Recommended bridge shape
+## Preferred bridge
 
-Prefer a launcher-owned local IPC bridge. The launcher should keep credentials private and expose only a narrow, read-only response containing the authenticated Minecraft UUID and currently equipped, server-authorized cosmetic descriptors. The mod should not receive a bearer token.
+Prefer a launcher-owned, read-only IPC bridge. The launcher should retain all credentials and expose only a minimal response, for example:
 
-If the upstream project does not offer a supported bridge, the fallback is to build an independent cosmetic system for users of this mod, with its own server and clearly separate assets. It must not impersonate OneClient cosmetics.
+- authenticated Minecraft UUID;
+- cosmetic ID and display name;
+- cosmetic slot;
+- an approved HTTPS asset URL or stable asset identifier;
+- response schema version and expiry.
+
+The mod should never receive a bearer token. The bridge should validate the active account and return only cosmetics already authorized by the OneClient service.
+
+## Provider contract in this repository
+
+CosmeticsProvider is the adapter boundary. Implementations are discovered through Java ServiceLoader. CosmeticsApi exposes a safe facade and degrades to NOT_INSTALLED when no provider is present.
+
+Provider implementations must:
+
+1. Bind every response to the requested Minecraft UUID.
+2. Return only server-authorized equipped cosmetics.
+3. Treat network, parsing, and bridge failures as unavailable data, not as permission to guess.
+4. Validate response sizes and schema versions.
+5. Never log credentials or signed URLs.
+6. Avoid blocking the Minecraft render thread; fetch and refresh data asynchronously in the eventual adapter.
+
+## Rendering and assets
+
+Rendering is intentionally not implemented yet. Asset format, model transforms, animation rules, and rendering hooks must be based on a confirmed upstream contract rather than guessed. When asset loading is added, it must use HTTPS only, bounded downloads, timeouts, a cache directory, and safe image decoding.
+
+## Independent fallback
+
+If OneClient does not offer a supported bridge, the project may implement a separate community cosmetics provider with its own server, assets, and clear branding. It must not impersonate OneClient or claim that community cosmetics are OneClient-owned.
